@@ -1,0 +1,61 @@
+stages:
+  - validate
+  - test
+  - build
+  - security
+  - deploy
+
+variables:
+  IMAGE_TAG: "$CI_REGISTRY_IMAGE/aegis-api:$CI_COMMIT_SHORT_SHA"
+
+lint_scripts:
+  stage: validate
+  image: koalaman/shellcheck-alpine:stable
+  script:
+    - shellcheck scripts/*.sh
+
+unit_tests:
+  stage: test
+  image: node:20-alpine
+  script:
+    - cd app
+    - node --test test/health.test.js
+
+build_container:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t aegis-api:ci ./app
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == "main"'
+
+trivy_fs_scan:
+  stage: security
+  image:
+    name: aquasec/trivy:0.57.1
+    entrypoint: [""]
+  script:
+    - trivy fs --severity HIGH,CRITICAL --exit-code 0 --no-progress ./app
+
+deploy_staging:
+  stage: deploy
+  image: alpine:3.20
+  environment:
+    name: staging
+  script:
+    - echo "Validated artifact ready for SSH/systemd rollout on staging host."
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+deploy_production:
+  stage: deploy
+  image: alpine:3.20
+  environment:
+    name: production
+  when: manual
+  script:
+    - echo "Manual production deployment gate approved."
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

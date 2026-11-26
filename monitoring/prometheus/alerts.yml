@@ -1,0 +1,33 @@
+groups:
+  - name: aegis_platform_alerts
+    rules:
+      - alert: ApiServiceDown
+        expr: up{job="aegis-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Aegis API target is unreachable"
+          description: "Prometheus failed to scrape aegis-api for more than 1 minute."
+
+      - alert: HighHttp5xxErrorRate
+        expr: |
+          sum(rate(aegis_http_requests_total{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(aegis_http_requests_total[5m])), 1) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP 5xx error rate exceeded 5%"
+          description: "Inspect container logs via docker compose logs api and database readiness."
+
+      - alert: HighApiLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum(rate(aegis_http_request_duration_seconds_bucket[5m])) by (le)) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API P95 latency exceeded 500ms"
+          description: "Check PostgreSQL query latency and container resource utilization."
